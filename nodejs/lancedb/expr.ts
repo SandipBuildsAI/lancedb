@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright The LanceDB Authors
 
+import { types } from "node:util";
 import { bindErrorTranslator } from "./errors";
 import {
   Expr as NativeExpr,
   col as nativeCol,
   func as nativeFunc,
   lit as nativeLit,
+  litBinary as nativeLitBinary,
   litBool as nativeLitBool,
   litInt as nativeLitInt,
 } from "./native.js";
@@ -14,7 +16,14 @@ import {
 export { Expr as NativeExpr } from "./native";
 
 /** Values accepted by expression operators. */
-export type ExprLike = Expr | string | number | bigint | boolean;
+export type ExprLike =
+  | Expr
+  | string
+  | number
+  | bigint
+  | boolean
+  | Date
+  | Uint8Array;
 
 function coerce(value: ExprLike): Expr {
   if (value instanceof Expr) {
@@ -27,6 +36,9 @@ function coerce(value: ExprLike): Expr {
     return litBool(value);
   }
   if (typeof value === "number" || typeof value === "bigint") {
+    return lit(value);
+  }
+  if (types.isDate(value) || types.isUint8Array(value)) {
     return lit(value);
   }
   throw new TypeError(`Unsupported literal type: ${typeof value}`);
@@ -175,10 +187,31 @@ export function col(name: string): Expr {
 }
 
 /**
- * Create a string or numeric literal. Unsafe integers are represented as Float64.
- * Pass a bigint to keep every digit of a 64-bit integer.
+ * Create a string, numeric, timestamp or binary literal. Unsafe integers are
+ * represented as Float64. Pass a bigint to keep every digit of a 64-bit integer.
+ *
+ * A Date is compared as an instant, whatever timezone the column has. Columns
+ * without a timezone are read as UTC, which is how LanceDB stores a Date. An
+ * invalid Date throws RangeError.
+ *
+ * @example
+ * ```ts
+ * import { col } from "@lancedb/lancedb";
+ * const recent = col("createdAt").gte(new Date("2026-01-09T00:00:00Z"));
+ * const match = col("digest").eq(new Uint8Array([0xca, 0xfe]));
+ * ```
  */
-export function lit(value: string | number | bigint): Expr {
+export function lit(value: string | number | bigint | Date | Uint8Array): Expr {
+  if (types.isDate(value)) {
+    const millis = value.getTime();
+    if (Number.isNaN(millis)) {
+      throw new RangeError("Date literals must be valid dates");
+    }
+    return litInt(millis).cast('Timestamp(ms, "UTC")');
+  }
+  if (types.isUint8Array(value)) {
+    return new Expr(nativeLitBinary(value));
+  }
   if (typeof value === "string") {
     return new Expr(nativeLit(value));
   }

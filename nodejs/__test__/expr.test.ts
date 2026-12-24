@@ -8,9 +8,12 @@ import * as tmp from "tmp";
 import { type Table, blob, connect } from "../lancedb";
 import {
   Table as ArrowTable,
+  Binary,
   Field,
   Int64,
   Schema,
+  TimeUnit,
+  Timestamp,
   Uint64,
   Utf8,
   tableToIPC,
@@ -96,6 +99,115 @@ describe("expr", () => {
       "rejects the bigint %s, which no 64-bit integer can hold",
       (value) => expect(() => lit(value)).toThrow(RangeError),
     );
+  });
+
+  describe("Date and binary literals", () => {
+    const newYear = new Date("2026-01-01T00:00:00.123Z");
+
+    it("creates a UTC timestamp from a Date", () => {
+      const sql = `arrow_cast(${newYear.getTime()}, 'Timestamp(ms, "UTC")')`;
+      expect(lit(newYear).toSql()).toBe(sql);
+      expect(col("ts").gte(newYear).toSql()).toBe(`(ts >= ${sql})`);
+    });
+
+    it("rejects an invalid Date", () => {
+      expect(() => lit(new Date("invalid"))).toThrow(RangeError);
+      expect(() => col("ts").eq(new Date("invalid"))).toThrow(RangeError);
+    });
+
+    it("creates a binary literal", () => {
+      const bytes = new Uint8Array([0xca, 0xfe]);
+      expect(lit(bytes).toSql()).toBe("X'CAFE'");
+      expect(col("digest").eq(Buffer.from(bytes)).toSql()).toBe(
+        "(digest = X'CAFE')",
+      );
+      expect(lit(new Uint8Array()).toSql()).toBe("X''");
+    });
+
+    it("uses only the bytes of a view", () => {
+      const view = new Uint8Array([1, 2, 3, 4]).subarray(1, 3);
+      expect(lit(view).toSql()).toBe("X'0203'");
+    });
+
+    it.each([
+      ["the default type", undefined],
+      ["seconds", new Timestamp(TimeUnit.SECOND, null)],
+      ["microseconds", new Timestamp(TimeUnit.MICROSECOND, null)],
+      ["nanoseconds", new Timestamp(TimeUnit.NANOSECOND, null)],
+      ["UTC", new Timestamp(TimeUnit.MILLISECOND, "UTC")],
+      ["Asia/Tokyo", new Timestamp(TimeUnit.MICROSECOND, "Asia/Tokyo")],
+    ])("filters a timestamp column with %s by a Date", async (_, type) => {
+      const tmpDir = tmp.dirSync({ unsafeCleanup: true });
+      const db = await connect(tmpDir.name);
+      const dates = [
+        "1969-07-20T20:17:40Z",
+        "2026-01-01T00:00:00Z",
+        "2026-01-01T09:00:00Z",
+      ].map((date) => new Date(date));
+      const rows = dates.map((ts, id) => ({ id, ts }));
+      const table = await db.createTable(
+        "events",
+        rows,
+        type && {
+          schema: new Schema([
+            new Field("id", new Int64()),
+            new Field("ts", type),
+          ]),
+        },
+      );
+      try {
+        const ids = async (predicate: Expr) =>
+          (await table.query().where(predicate).toArray()).map((row) =>
+            Number(row.id),
+          );
+        for (const { id, ts } of rows) {
+          expect(await ids(col("ts").eq(ts))).toEqual([id]);
+        }
+        expect(await ids(col("ts").gt(dates[1]))).toEqual([2]);
+        expect(await ids(col("ts").isIn([dates[0], dates[2]]))).toEqual([0, 2]);
+      } finally {
+        table.close();
+        db.close();
+        tmpDir.removeCallback();
+      }
+    });
+
+    it("filters a binary column and projects both literals", async () => {
+      const tmpDir = tmp.dirSync({ unsafeCleanup: true });
+      const db = await connect(tmpDir.name);
+      const table = await db.createTable(
+        "files",
+        [
+          { id: 1, digest: Buffer.from([1, 2]) },
+          { id: 2, digest: Buffer.from([1, 3]) },
+        ],
+        {
+          schema: new Schema([
+            new Field("id", new Int64()),
+            new Field("digest", new Binary()),
+          ]),
+        },
+      );
+      try {
+        const rows = await table
+          .query()
+          .where(col("digest").eq(new Uint8Array([1, 3])))
+          .select({
+            id: col("id"),
+            at: lit(newYear),
+            raw: lit(Buffer.from("a")),
+          })
+          .toArray();
+        expect(rows).toHaveLength(1);
+        expect(Number(rows[0].id)).toBe(2);
+        expect(Number(rows[0].at)).toBe(newYear.getTime());
+        expect(Array.from(rows[0].raw as Uint8Array)).toEqual([97]);
+      } finally {
+        table.close();
+        db.close();
+        tmpDir.removeCallback();
+      }
+    });
   });
 
   describe("Expr operators", () => {

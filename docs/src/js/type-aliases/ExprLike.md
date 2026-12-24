@@ -12,7 +12,9 @@ type ExprLike:
   | string
   | number
   | bigint
-  | boolean;
+  | boolean
+  | Date
+  | Uint8Array;
 ```
 
 Values accepted by expression operators.

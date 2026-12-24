@@ -235,6 +235,15 @@ pub fn lit_int(value: i64) -> Expr {
     }
 }
 
+/// Create a literal binary value expression.
+#[napi]
+#[allow(dead_code)]
+pub fn lit_binary(value: Uint8Array) -> Expr {
+    Expr {
+        inner: df_lit(value.to_vec()),
+    }
+}
+
 /// Call an arbitrary registered SQL function by name.
 #[napi]
 #[allow(dead_code)]
