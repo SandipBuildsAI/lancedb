@@ -6,7 +6,9 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use arrow_array::{Int32Array, RecordBatch, RecordBatchIterator, RecordBatchReader, StringArray};
+use arrow_array::{
+    Int32Array, RecordBatch, RecordBatchIterator, RecordBatchReader, StringArray, record_batch,
+};
 use arrow_schema::{DataType, Field, Schema};
 use futures::TryStreamExt;
 use lance::Dataset;
@@ -2861,4 +2863,66 @@ async fn test_enable_rte_infers_maintained_indexes() {
         Some([].as_slice()),
         "a refused call changes nothing"
     );
+}
+
+/// Writes that match existing rows must see rows committed by other handles,
+/// whatever `read_consistency_interval` the handle uses for reads.
+#[rstest::rstest]
+#[case::no_interval(None)]
+#[case::long_interval(Some(Duration::from_secs(3600)))]
+#[tokio::test]
+async fn test_row_matching_writes_use_latest_version(#[case] interval: Option<Duration>) {
+    let tmp_dir = tempdir().unwrap();
+    let uri = tmp_dir.path().to_str().unwrap();
+    let batch = |id: i32, value: i32| {
+        record_batch!(("id", Int32, [id]), ("value", Int32, [value])).unwrap()
+    };
+
+    let writer = connect(uri).execute().await.unwrap();
+    let writer = writer
+        .create_table("t", batch(0, 0))
+        .execute()
+        .await
+        .unwrap();
+    let mut conn = connect(uri);
+    if let Some(interval) = interval {
+        conn = conn.read_consistency_interval(interval);
+    }
+    let outdated = conn
+        .execute()
+        .await
+        .unwrap()
+        .open_table("t")
+        .execute()
+        .await
+        .unwrap();
+
+    // Each write below matches a row that `outdated` has not read yet.
+    writer.add(batch(1, 10)).execute().await.unwrap();
+    let mut merge = outdated.merge_insert(&["id"]);
+    merge
+        .when_matched_update_all(None)
+        .when_not_matched_insert_all();
+    let result = merge.execute(batch(1, 11)).await.unwrap();
+    assert_eq!((result.num_updated_rows, result.num_inserted_rows), (1, 0));
+
+    writer.add(batch(2, 20)).execute().await.unwrap();
+    let result = outdated
+        .update()
+        .only_if("id = 2")
+        .column("value", "21")
+        .execute()
+        .await
+        .unwrap();
+    assert_eq!(result.rows_updated, 1);
+
+    writer.add(batch(3, 30)).execute().await.unwrap();
+    let result = outdated.delete("id = 3").await.unwrap();
+    assert_eq!(result.num_deleted_rows, 1);
+
+    writer.checkout_latest().await.unwrap();
+    assert_eq!(writer.count_rows(None).await.unwrap(), 3);
+    for filter in ["id = 1 AND value = 11", "id = 2 AND value = 21"] {
+        assert_eq!(writer.count_rows(Some(filter.into())).await.unwrap(), 1);
+    }
 }

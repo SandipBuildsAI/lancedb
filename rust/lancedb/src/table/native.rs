@@ -1419,6 +1419,17 @@ impl NativeTable {
             .await
     }
 
+    /// Move this handle to the latest version before a write that matches
+    /// existing rows.
+    ///
+    /// `read_consistency_interval` only applies to reads. Without this, a write
+    /// would miss rows that other handles committed since the last refresh, and
+    /// `merge_insert` would insert them again.
+    async fn refresh_for_write(&self) -> Result<()> {
+        self.dataset.ensure_mutable()?;
+        self.dataset.reload().await
+    }
+
     /// Delete keys from the config
     pub async fn delete_config_keys(&self, delete_keys: &[&str]) -> Result<()> {
         self.dataset.ensure_mutable()?;
@@ -1960,6 +1971,7 @@ impl BaseTable for NativeTable {
         {
             return self.namespace_update(client.as_ref(), update).await;
         }
+        self.refresh_for_write().await?;
         // Delegate to the submodule implementation
         let result = update::execute_update(self, update).await?;
         self.bump_freshness();
@@ -2034,7 +2046,7 @@ impl BaseTable for NativeTable {
                 .namespace_merge_insert(client.as_ref(), params, new_data)
                 .await;
         }
-        self.dataset.ensure_mutable()?;
+        self.refresh_for_write().await?;
         let source_schema = new_data.schema();
         self.ensure_not_a_view("merge insert into").await?;
         computed_columns::ensure_not_written(
@@ -2138,6 +2150,7 @@ impl BaseTable for NativeTable {
         {
             return self.namespace_delete(client.as_ref(), predicate).await;
         }
+        self.refresh_for_write().await?;
         let result = delete::execute_delete(self, predicate).await?;
         self.bump_freshness();
         Ok(result)
