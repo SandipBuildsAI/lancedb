@@ -230,12 +230,13 @@ If every item leaves out a field, the merge fails with `partially supplies list 
 
 Two merges that run at the same time can both find that a key is missing and
 both insert it. The table then has two rows with that key, and neither call
-reports an error.
+reports an error. In LanceDB Embedded, this can also happen when the merges run
+one after another through different table handles, because by default a handle
+[does not check for other writers' changes](/tables/consistency#visibility).
 
 In LanceDB Embedded, set the merge key as the table's primary key to prevent
-this. When two merges insert the same new key, the second one sees the conflict
-and runs again on the latest version, so it matches the row that the first one
-wrote:
+both cases. When another writer has already added the key, the merge sees the
+conflict and runs again on the latest version, so it matches that row:
 
 <CodeGroup>
 

@@ -105,3 +105,29 @@ async def test_concurrent_merges_on_primary_key_insert_a_key_once(
     await table.checkout_latest()
     assert await table.count_rows() == 1
     assert sum(r.num_inserted_rows for r in results) == 1
+
+
+def test_merge_on_primary_key_from_outdated_handle_matches_new_rows(tmp_path):
+    schema = pa.schema(
+        [pa.field("id", pa.int64(), nullable=False), pa.field("value", pa.int64())]
+    )
+    writer = lancedb.connect(tmp_path).create_table("t", schema=schema)
+    writer.set_unenforced_primary_key("id")
+    # By default this handle does not check for the writer's later commits.
+    outdated = lancedb.connect(tmp_path).open_table("t")
+
+    def upsert(table, value):
+        return (
+            table.merge_insert("id")
+            .when_matched_update_all()
+            .when_not_matched_insert_all()
+            .execute(pa.table({"id": [1], "value": [value]}, schema=schema))
+        )
+
+    upsert(writer, 1)
+    assert outdated.count_rows() == 0
+    result = upsert(outdated, 2)
+
+    assert (result.num_updated_rows, result.num_inserted_rows) == (1, 0)
+    writer.checkout_latest()
+    assert writer.to_arrow().to_pylist() == [{"id": 1, "value": 2}]
