@@ -226,6 +226,38 @@ table.merge_insert("id").when_matched_update_all().execute(
 
 If every item leaves out a field, the merge fails with `partially supplies list field` and the table does not change.
 
+## Merge from several writers at once {#concurrent-merges}
+
+Two merges that run at the same time can both find that a key is missing and
+both insert it. The table then has two rows with that key, and neither call
+reports an error.
+
+In LanceDB Embedded, set the merge key as the table's primary key to prevent
+this. When two merges insert the same new key, the second one sees the conflict
+and runs again on the latest version, so it matches the row that the first one
+wrote:
+
+<CodeGroup>
+
+```python Python icon="python"
+table.set_unenforced_primary_key("id")
+```
+
+```typescript TypeScript icon="square-js"
+await table.setUnenforcedPrimaryKey("id");
+```
+
+```rust Rust icon="rust"
+table.set_unenforced_primary_key(["id"]).await?;
+```
+
+</CodeGroup>
+
+Do this once, before concurrent writers start. The key must be one non-nullable
+column, the same one you pass to `merge_insert`, and it cannot be changed later.
+It protects merges only: [append](/ingestion/insert) can still add a key that
+already exists.
+
 ## How merge insert executes {#how-merge-insert-executes}
 
 `merge_insert` first joins the incoming rows to the target table on the columns passed to
