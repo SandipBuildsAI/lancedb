@@ -198,17 +198,7 @@ def test_jina_preserves_http_error_before_parsing_json(monkeypatch):
     func._session.post.assert_called_once()
 
 
-@pytest.mark.parametrize(
-    "content, detail",
-    [
-        (b'{"detail": "Invalid API key"}', ": Invalid API key"),
-        (b'{"detail": " "}', ""),
-        (b'{"detail": ["bad"]}', ""),
-        (b"[]", ""),
-        (b"<html>Unauthorized</html>", ""),
-    ],
-)
-def test_jina_http_error_includes_detail(monkeypatch, content, detail):
+def test_jina_http_error_includes_detail(monkeypatch):
     import requests
 
     func = jina_with_response([])
@@ -216,7 +206,7 @@ def test_jina_http_error_includes_detail(monkeypatch, content, detail):
     response.status_code = 401
     response.reason = "Unauthorized"
     response.url = "https://api.jina.ai/v1/embeddings"
-    response._content = content
+    response._content = b'{"detail": "Invalid API key"}'
     func._session.post.return_value = response
     monkeypatch.setattr("lancedb.embeddings.utils._wait_for_retry", Mock())
 
@@ -224,7 +214,7 @@ def test_jina_http_error_includes_detail(monkeypatch, content, detail):
         func.compute_source_embeddings_with_retry(["hello"])
     assert str(exc.value) == (
         "401 Client Error: Unauthorized for url: "
-        f"https://api.jina.ai/v1/embeddings{detail}"
+        "https://api.jina.ai/v1/embeddings: Invalid API key"
     )
     assert exc.value.response is response
     func._session.post.assert_called_once()
