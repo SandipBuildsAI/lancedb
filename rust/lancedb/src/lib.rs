@@ -72,7 +72,7 @@
 //! - `s3://bucket/path/to/database` or `gs://bucket/path/to/database` - database on cloud object store
 //! - `az://container/path/to/database` - database on Azure Blob Storage. Set the storage account
 //!   with the `azure_storage_account_name` storage option or the `AZURE_STORAGE_ACCOUNT_NAME`
-//!   environment variable. Requires the `azure` feature.
+//!   environment variable.
 //! - `db://dbname` - LanceDB Enterprise or LanceDB Cloud (legacy)
 //! - `db://` with a host override - LanceDB Enterprise tables in the storage root
 //!
