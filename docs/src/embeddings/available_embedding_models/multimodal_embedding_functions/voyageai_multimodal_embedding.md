@@ -24,6 +24,7 @@ Supported parameters (to be passed in `create` method) are:
 |---|---|-------------------------|-------------------------------------------|
 | `name` | `str` | `"voyage-multimodal-3"` | The model ID of the VoyageAI model to use |
 | `output_dimension` | `int` | `None` | Output dimension for voyage-multimodal-3.5. Valid: 256, 512, 1024, 2048 |
+| `truncation` | `bool` | `None` | Whether the API truncates inputs that exceed the model's context length. Set it to `False` to get an error for such inputs. If it is not set, the API truncates them. |
 
 Voyage AI requires image URLs to return a `Content-Length` header. See the
 [multimodal embeddings guide](https://docs.voyageai.com/docs/multimodal-embeddings).

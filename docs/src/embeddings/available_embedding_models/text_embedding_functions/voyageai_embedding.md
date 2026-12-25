@@ -35,7 +35,7 @@ Supported parameters (to be passed in `create` method) are:
 |---|---|--------|---------|
 | `name` | `str` | `None` | The model ID of the model to use. Supported base models for Text Embeddings: voyage-4, voyage-4-lite, voyage-4-large, voyage-3-large, voyage-3, voyage-3-lite, voyage-finance-2, voyage-multilingual-2, voyage-law-2, voyage-code-3, voyage-code-2 |
 | `input_type` | `str` | `None` | Type of the input text. Default to None. Other options: query, document. |
-| `truncation` | `bool` | `True` | Whether to truncate the input texts to fit within the context length. |
+| `truncation` | `bool` | `None` | Whether the API truncates inputs that exceed the model's context length. Set it to `False` to get an error for such inputs. If it is not set, the API truncates them. |
 
 
 Usage Example:

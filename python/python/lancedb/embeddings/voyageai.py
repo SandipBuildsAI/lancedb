@@ -297,6 +297,11 @@ class VoyageAIEmbeddingFunction(EmbeddingFunction):
         Currently only voyage-multimodal-3.5 supports this feature.
         Valid options: 256, 512, 1024 (default), 2048.
 
+    truncation : bool, optional
+        Whether the API truncates inputs that exceed the model's context length.
+        Set it to False to get an error for such inputs. If it is not set, the
+        API truncates them. ``voyage-context-3`` ignores this option.
+
     Examples
     --------
     import lancedb
@@ -322,6 +327,7 @@ class VoyageAIEmbeddingFunction(EmbeddingFunction):
 
     name: str
     output_dimension: Optional[int] = None
+    truncation: Optional[bool] = None
     client: ClassVar = None
     _FLEXIBLE_DIM_MODELS: ClassVar[list] = ["voyage-multimodal-3.5"]
     _VALID_DIMENSIONS: ClassVar[list] = [256, 512, 1024, 2048]
@@ -386,11 +392,17 @@ class VoyageAIEmbeddingFunction(EmbeddingFunction):
         else:
             raise ValueError(f"Model {self.name} not supported")
 
+    def _get_embed_kwargs(self, **kwargs):
+        """Get kwargs for embed calls, including truncation if set."""
+        if self.truncation is not None:
+            kwargs.setdefault("truncation", self.truncation)
+        return kwargs
+
     def _get_multimodal_kwargs(self, **kwargs):
         """Get kwargs for multimodal embed call, including output_dimension if set."""
         if self.name in self._FLEXIBLE_DIM_MODELS and self.output_dimension is not None:
             kwargs["output_dimension"] = self.output_dimension
-        return kwargs
+        return self._get_embed_kwargs(**kwargs)
 
     def compute_query_embeddings(
         self, query: Union[str, "PIL.Image.Image"], *args, **kwargs
@@ -421,6 +433,7 @@ class VoyageAIEmbeddingFunction(EmbeddingFunction):
             self._validate_embeddings([query], embeddings)
             return embeddings
         else:
+            kwargs = self._get_embed_kwargs(**kwargs)
             result = client.embed(
                 texts=[query], model=self.name, input_type="query", **kwargs
             )
@@ -728,6 +741,7 @@ class VoyageAIEmbeddingFunction(EmbeddingFunction):
             return embed_batch
 
         else:
+            kwargs = self._get_embed_kwargs(**kwargs)
             request = client.embed
             if max_retries > 0:
                 request = retry_with_exponential_backoff(

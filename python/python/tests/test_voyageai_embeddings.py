@@ -721,6 +721,53 @@ def test_voyage_configured_width(query):
     assert encode(values) == [[0.5] * 256]
 
 
+@pytest.mark.parametrize("truncation", [False, True, None])
+@pytest.mark.parametrize(
+    "name,value,method",
+    [
+        ("voyage-3", "text", "embed"),
+        ("voyage-multimodal-3", "text", "multimodal_embed"),
+        ("voyage-multimodal-3", "https://example.com/cat.jpg", "multimodal_embed"),
+        ("voyage-context-3", "text", "contextualized_embed"),
+    ],
+)
+def test_voyageai_truncation(monkeypatch, name, value, method, truncation):
+    from lancedb.embeddings import voyageai
+
+    pytest.importorskip("PIL.Image")
+    client = MagicMock()
+    monkeypatch.setattr(voyageai.VoyageAIEmbeddingFunction, "client", client)
+    client.tokenize.return_value = [[1]]
+    response = SimpleNamespace(embeddings=[[0.5]])
+    client.embed.return_value = response
+    client.multimodal_embed.return_value = response
+    client.contextualized_embed.return_value = SimpleNamespace(results=[response])
+    func = get_registry().get("voyageai").create(name=name, truncation=truncation)
+
+    func.compute_query_embeddings(value)
+    func.compute_source_embeddings([value])
+
+    # The contextualized embeddings API has no truncation option.
+    unset = truncation is None or method == "contextualized_embed"
+    calls = getattr(client, method).call_args_list
+    assert [call.kwargs.get("truncation", "not sent") for call in calls] == [
+        "not sent" if unset else truncation
+    ] * 2
+
+
+def test_voyageai_truncation_can_be_set_per_call(monkeypatch):
+    from lancedb.embeddings import voyageai
+
+    client = MagicMock()
+    monkeypatch.setattr(voyageai.VoyageAIEmbeddingFunction, "client", client)
+    client.embed.return_value = SimpleNamespace(embeddings=[[0.5]])
+    func = get_registry().get("voyageai").create(name="voyage-3", truncation=False)
+
+    func.compute_query_embeddings("text", truncation=True)
+
+    assert client.embed.call_args.kwargs["truncation"] is True
+
+
 def test_voyage_tokenize_chunks_and_retries(monkeypatch):
     from lancedb.embeddings import voyageai
 
