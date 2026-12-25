@@ -14,8 +14,9 @@ Create a string, numeric, timestamp or binary literal. Unsafe integers are
 represented as Float64. Pass a bigint to keep every digit of a 64-bit integer.
 
 A Date is compared as an instant, whatever timezone the column has. Columns
-without a timezone are read as UTC, which is how LanceDB stores a Date. An
-invalid Date throws RangeError.
+without a timezone are read as UTC, which is how LanceDB stores a Date. For a
+date column, `lit(date).cast("Date32")` compares whole UTC days and can use an
+index. An invalid Date throws RangeError.
 
 ## Parameters
 
