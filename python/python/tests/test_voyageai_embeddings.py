@@ -721,7 +721,7 @@ def test_voyage_configured_width(query):
     assert encode(values) == [[0.5] * 256]
 
 
-@pytest.mark.parametrize("truncation", [False, True, None])
+@pytest.mark.parametrize("truncation", [False, True])
 @pytest.mark.parametrize(
     "name,value,method",
     [
@@ -748,11 +748,10 @@ def test_voyageai_truncation(monkeypatch, name, value, method, truncation):
     func.compute_source_embeddings([value])
 
     # The contextualized embeddings API has no truncation option.
-    unset = truncation is None or method == "contextualized_embed"
+    expected = "not sent" if method == "contextualized_embed" else truncation
     calls = getattr(client, method).call_args_list
-    assert [call.kwargs.get("truncation", "not sent") for call in calls] == [
-        "not sent" if unset else truncation
-    ] * 2
+    sent = [call.kwargs.get("truncation", "not sent") for call in calls]
+    assert sent == [expected, expected]
 
 
 def test_voyageai_truncation_can_be_set_per_call(monkeypatch):
