@@ -1,7 +1,7 @@
 ---
 title: ImageBind
 sidebarTitle: ImageBind
-description: "Set up ImageBind in LanceDB to embed audio, video, and text in a shared vector space and search across modalities."
+description: "Set up ImageBind in LanceDB to embed images, audio, and text in a shared vector space and search across modalities."
 ---
 
 import {
@@ -13,13 +13,15 @@ import {
 
 We have support for [imagebind](https://github.com/facebookresearch/ImageBind) model embeddings. You can download our version of the packaged model via - `pip install imagebind-packaged==0.1.2`.
 
-This function is registered as `imagebind` and supports Audio, Video and Text modalities(extending to Thermal,Depth,IMU data):
+This function is registered as `imagebind` and supports images, audio and text:
 
 | Parameter | Type | Default Value | Description |
 |---|---|---|---|
 | `name` | `str` | `"imagebind_huge"` | Name of the model. |
 | `device` | `str` | `"cpu"` | The device to run the model on. Can be `"cpu"` or `"gpu"`. |
 | `normalize` | `bool` | `False` | set to `True` to normalize your inputs before model ingestion. |
+
+Source values and queries that end in `.jpg`, `.jpeg`, `.png`, `.gif`, `.bmp`, `.webp`, `.tif` or `.tiff` are read as image files, and those that end in `.mp3`, `.wav`, `.flac`, `.ogg` or `.aac` as audio files. Upper and lower case both work. They must be local files: URLs are not downloaded. All other strings are embedded as text.
 
 Below is an example demonstrating how the API works:
 

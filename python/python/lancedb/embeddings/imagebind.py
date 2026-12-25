@@ -38,7 +38,16 @@ class ImageBindEmbeddings(EmbeddingFunction):
         super().__init__(*args, **kwargs)
         self._ndims = 1024
         self._audio_extensions = (".mp3", ".wav", ".flac", ".ogg", ".aac")
-        self._image_extensions = (".jpg", ".jpeg", ".png", ".gif", ".bmp")
+        self._image_extensions = (
+            ".jpg",
+            ".jpeg",
+            ".png",
+            ".gif",
+            ".bmp",
+            ".webp",
+            ".tif",
+            ".tiff",
+        )
 
     def __setattr__(self, name, value):
         if name == "device" and value != self.device:
