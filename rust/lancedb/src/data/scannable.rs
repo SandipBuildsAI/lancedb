@@ -2000,11 +2000,7 @@ mod tests {
                 .unwrap();
             let table = db.create_table("t", make_df()).execute().await.unwrap();
 
-            let new_rows = DataFrame::new(vec![
-                Series::new("id", &[3i32, 4]),
-                Series::new("val", &[30.0f64, 40.0]),
-            ])
-            .unwrap();
+            let new_rows = polars::df!("id" => &[3i32, 4], "val" => &[30.0f64, 40.0]).unwrap();
             let mut merge = table.merge_insert(&["id"]);
             merge
                 .when_matched_update_all(None)
