@@ -254,11 +254,20 @@ table.set_unenforced_primary_key(["id"]).await?;
 
 </CodeGroup>
 
-Do this once, before the writers open the table. A handle that is already open
-must call `checkout_latest()` first, or its merges can still insert duplicates.
-The key must be one non-nullable column, the same one you pass to
-`merge_insert`, and it cannot be changed later. It protects merges only:
-[append](/ingestion/insert) can still add a key that already exists.
+The key must be the column you pass to `merge_insert`: a single non-nullable
+`int32`, `int64`, string or binary column. Inferred columns are nullable, and
+TypeScript numbers become `float64`, so
+[declare the column in the schema](/ingestion/realtime-write#primary-key). You
+cannot change or remove the key later.
+
+Set the key once, before the writers open the table. A handle that is already
+open must call `checkout_latest()` first, or its merges can still insert
+duplicates. [Append](/ingestion/insert) can still add a key that already exists.
+
+A merge on the key also runs again when another writer appends or updates rows
+in the meantime. After 10 retries or 30 seconds, it fails with
+`Too many concurrent writers`. Do not set the key on a table that receives
+appends faster than a merge takes.
 
 ## How merge insert executes {#how-merge-insert-executes}
 
