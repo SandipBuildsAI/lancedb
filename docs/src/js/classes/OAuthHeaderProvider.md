@@ -33,7 +33,7 @@ async function fetchToken(): Promise<TokenResponse> {
 
 // The token is fetched before the first request and again before it expires.
 const provider = new OAuthHeaderProvider(fetchToken);
-const db = await connect("db://my-database", options, provider);
+const db = await connect("db://my-database", options, undefined, provider);
 ```
 
 ## Extends
