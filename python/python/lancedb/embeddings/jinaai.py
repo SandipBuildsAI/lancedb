@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, ClassVar, List, Union, Optional, Any, Dict
 import numpy as np
 import pyarrow as pa
 
-from ..util import attempt_import_or_raise
+from ..util import _error_detail, _raise_for_status, attempt_import_or_raise
 from .base import ImageEmbeddingFunction
 from .registry import register
 from .utils import (
@@ -320,7 +320,7 @@ class JinaEmbeddings(ImageEmbeddingFunction):
         response = self._session.post(
             API_URL, json={"input": input, "model": self.name}
         )
-        response.raise_for_status()
+        _raise_for_status(response)
         try:
             resp = response.json()
         except ValueError as exc:
@@ -328,10 +328,10 @@ class JinaEmbeddings(ImageEmbeddingFunction):
                 "Jina API returned a malformed embeddings response"
             ) from exc
         if not isinstance(resp, dict) or not isinstance(resp.get("data"), list):
-            detail = resp.get("detail") if isinstance(resp, dict) else None
-            if isinstance(detail, str) and detail.strip():
-                raise RuntimeError(detail)
-            raise RuntimeError("Jina API returned a malformed embeddings response")
+            raise RuntimeError(
+                _error_detail(resp)
+                or "Jina API returned a malformed embeddings response"
+            )
 
         embeddings = {}
         width = None

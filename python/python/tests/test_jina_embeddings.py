@@ -198,6 +198,38 @@ def test_jina_preserves_http_error_before_parsing_json(monkeypatch):
     func._session.post.assert_called_once()
 
 
+@pytest.mark.parametrize(
+    "content, detail",
+    [
+        (b'{"detail": "Invalid API key"}', ": Invalid API key"),
+        (b'{"detail": " "}', ""),
+        (b'{"detail": ["bad"]}', ""),
+        (b"[]", ""),
+        (b"<html>Unauthorized</html>", ""),
+    ],
+)
+def test_jina_http_error_includes_detail(monkeypatch, content, detail):
+    import requests
+
+    func = jina_with_response([])
+    response = requests.Response()
+    response.status_code = 401
+    response.reason = "Unauthorized"
+    response.url = "https://api.jina.ai/v1/embeddings"
+    response._content = content
+    func._session.post.return_value = response
+    monkeypatch.setattr("lancedb.embeddings.utils._wait_for_retry", Mock())
+
+    with pytest.raises(requests.HTTPError) as exc:
+        func.compute_source_embeddings_with_retry(["hello"])
+    assert str(exc.value) == (
+        "401 Client Error: Unauthorized for url: "
+        f"https://api.jina.ai/v1/embeddings{detail}"
+    )
+    assert exc.value.response is response
+    func._session.post.assert_called_once()
+
+
 def _install_pil_handle_tracker(
     monkeypatch: pytest.MonkeyPatch,
 ) -> tuple[

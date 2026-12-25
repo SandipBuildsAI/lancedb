@@ -179,6 +179,28 @@ def attempt_import_or_raise(module: str, mitigation=None):
         raise
 
 
+def _error_detail(body: Any) -> Optional[str]:
+    """Return the `detail` text of an API error response, if there is one."""
+    detail = body.get("detail") if isinstance(body, dict) else None
+    return detail if isinstance(detail, str) and detail.strip() else None
+
+
+def _raise_for_status(response: Any) -> None:
+    """Raise an HTTP error that includes the `detail` text of the response."""
+    import requests
+
+    try:
+        response.raise_for_status()
+    except requests.HTTPError as exc:
+        try:
+            detail = _error_detail(response.json())
+        except ValueError:
+            detail = None
+        if detail is None:
+            raise
+        raise requests.HTTPError(f"{exc}: {detail}", response=response) from None
+
+
 def flatten_columns(tbl: pa.Table, flatten: Optional[Union[int, bool]] = None):
     """
     Flatten all struct columns in a table.

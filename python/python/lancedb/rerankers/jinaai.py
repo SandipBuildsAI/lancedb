@@ -8,6 +8,7 @@ from typing import Union
 
 import pyarrow as pa
 
+from ..util import _error_detail, _raise_for_status
 from .base import Reranker
 from .util import is_valid_relevance_score, validate_document_indices
 
@@ -100,7 +101,7 @@ class JinaReranker(Reranker):
                 "top_n": self.top_n,
             },
         )
-        http_response.raise_for_status()
+        _raise_for_status(http_response)
         try:
             response = http_response.json()
         except ValueError as exc:
@@ -113,13 +114,9 @@ class JinaReranker(Reranker):
             and is_valid_relevance_score(result.get("relevance_score"))
             for result in results
         ):
-            detail = body.get("detail")
-            message = (
-                detail
-                if isinstance(detail, str) and detail.strip()
-                else "Jina API returned a malformed rerank response"
+            raise RuntimeError(
+                _error_detail(body) or "Jina API returned a malformed rerank response"
             )
-            raise RuntimeError(message)
 
         if not results:
             return self._handle_empty_results(result_set.slice(0, 0))

@@ -11,14 +11,14 @@ from lancedb.rerankers import JinaReranker
 
 
 @pytest.mark.parametrize(
-    "status, body",
+    "status, body, detail",
     [
-        (401, b'{"detail": "Invalid API key"}'),
-        (429, b'{"error": "Rate limit exceeded"}'),
-        (502, b"<html>Bad Gateway</html>"),
+        (401, b'{"detail": "Invalid API key"}', ": Invalid API key"),
+        (429, b'{"error": "Rate limit exceeded"}', ""),
+        (502, b"<html>Bad Gateway</html>", ""),
     ],
 )
-def test_jina_reranker_preserves_http_errors(status, body):
+def test_jina_reranker_preserves_http_errors(status, body, detail):
     response = requests.Response()
     response.status_code = status
     response.url = "https://api.jina.ai/v1/rerank"
@@ -33,6 +33,7 @@ def test_jina_reranker_preserves_http_errors(status, body):
 
     assert error.value.response is response
     assert str(status) in str(error.value)
+    assert str(error.value).endswith(f"https://api.jina.ai/v1/rerank{detail}")
 
 
 def test_jina_reranker_accepts_successful_response():
