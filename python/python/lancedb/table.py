@@ -11572,9 +11572,9 @@ class AsyncTable:
 
         "Unenforced" means LanceDB does not check uniqueness on writes; the
         column is recorded in the schema as the primary key so that
-        features such as `merge_insert` can use it. For example, concurrent
-        `merge_insert` calls on this column do not insert the same new key
-        twice.
+        features such as `merge_insert` can use it. For example, in LanceDB
+        Embedded, concurrent `merge_insert` calls on this column do not insert
+        the same new key twice.
 
         Only single-column primary keys are supported, and the key cannot be
         changed once set.

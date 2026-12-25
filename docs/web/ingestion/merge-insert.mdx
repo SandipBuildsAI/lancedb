@@ -228,15 +228,15 @@ If every item leaves out a field, the merge fails with `partially supplies list 
 
 ## Merge from several writers at once {#concurrent-merges}
 
-Two merges that run at the same time can both find that a key is missing and
-both insert it. The table then has two rows with that key, and neither call
-reports an error. In LanceDB Embedded, this can also happen when the merges run
-one after another through different table handles, because by default a handle
+In LanceDB Embedded, two merges that run at the same time can both find that a
+key is missing and both insert it. The table then has two rows with that key,
+and neither call reports an error. This can also happen when the merges run one
+after another through different table handles, because by default a handle
 [does not check for other writers' changes](/tables/consistency#visibility).
 
-In LanceDB Embedded, set the merge key as the table's primary key to prevent
-both cases. When another writer has already added the key, the merge sees the
-conflict and runs again on the latest version, so it matches that row:
+To prevent both cases, set the merge key as the table's primary key. When
+another writer has already added the key, the merge sees the conflict and runs
+again on the latest version, so it matches that row:
 
 <CodeGroup>
 
@@ -254,10 +254,11 @@ table.set_unenforced_primary_key(["id"]).await?;
 
 </CodeGroup>
 
-Do this once, before concurrent writers start. The key must be one non-nullable
-column, the same one you pass to `merge_insert`, and it cannot be changed later.
-It protects merges only: [append](/ingestion/insert) can still add a key that
-already exists.
+Do this once, before the writers open the table. A handle that is already open
+must call `checkout_latest()` first, or its merges can still insert duplicates.
+The key must be one non-nullable column, the same one you pass to
+`merge_insert`, and it cannot be changed later. It protects merges only:
+[append](/ingestion/insert) can still add a key that already exists.
 
 ## How merge insert executes {#how-merge-insert-executes}
 
