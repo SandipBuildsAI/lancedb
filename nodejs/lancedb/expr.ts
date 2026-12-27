@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright The LanceDB Authors
 
-import { isDate } from "node:util/types";
+import { isAnyArrayBuffer, isDate, isUint8Array } from "node:util/types";
 import { bindErrorTranslator } from "./errors";
 import {
   Expr as NativeExpr,
   col as nativeCol,
   func as nativeFunc,
   lit as nativeLit,
+  litBinary as nativeLitBinary,
   litBool as nativeLitBool,
   litInt as nativeLitInt,
 } from "./native.js";
@@ -15,7 +16,15 @@ import {
 export { Expr as NativeExpr } from "./native";
 
 /** Values accepted by expression operators. */
-export type ExprLike = Expr | string | number | bigint | boolean | Date;
+export type ExprLike =
+  | Expr
+  | string
+  | number
+  | bigint
+  | boolean
+  | Date
+  | Uint8Array
+  | ArrayBuffer;
 
 function coerce(value: ExprLike): Expr {
   if (value instanceof Expr) {
@@ -27,7 +36,13 @@ function coerce(value: ExprLike): Expr {
   if (typeof value === "boolean") {
     return litBool(value);
   }
-  if (typeof value === "number" || typeof value === "bigint" || isDate(value)) {
+  if (
+    typeof value === "number" ||
+    typeof value === "bigint" ||
+    isDate(value) ||
+    isUint8Array(value) ||
+    isAnyArrayBuffer(value)
+  ) {
     return lit(value);
   }
   throw new TypeError(`Unsupported literal type: ${typeof value}`);
@@ -176,8 +191,8 @@ export function col(name: string): Expr {
 }
 
 /**
- * Create a string, numeric or date literal. Unsafe integers are represented as
- * Float64. Pass a bigint to keep every digit of a 64-bit integer.
+ * Create a string, numeric, date or binary literal. Unsafe integers are
+ * represented as Float64. Pass a bigint to keep every digit of a 64-bit integer.
  *
  * A Date is compared as an instant, whatever timezone the column has. A column
  * without a timezone holds UTC, which is how a Date is written to it.
@@ -189,9 +204,12 @@ export function col(name: string): Expr {
  * @example
  * ```ts
  * table.query().where(col("createdAt").gte(new Date("2026-01-09")));
+ * table.query().where(col("digest").eq(new Uint8Array([0xca, 0xfe])));
  * ```
  */
-export function lit(value: string | number | bigint | Date): Expr {
+export function lit(
+  value: string | number | bigint | Date | Uint8Array | ArrayBuffer,
+): Expr {
   if (typeof value === "string") {
     return new Expr(nativeLit(value));
   }
@@ -202,6 +220,9 @@ export function lit(value: string | number | bigint | Date): Expr {
     }
     // Unlike the ISO text, the number also works for years above 9999.
     return litInt(milliseconds).cast('Timestamp(ms, "UTC")');
+  }
+  if (isUint8Array(value) || isAnyArrayBuffer(value)) {
+    return new Expr(nativeLitBinary(new Uint8Array(value)));
   }
   if (typeof value === "bigint") {
     if (Number.isSafeInteger(Number(value))) {

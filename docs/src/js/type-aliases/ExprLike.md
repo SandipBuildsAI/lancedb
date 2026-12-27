@@ -13,7 +13,9 @@ type ExprLike:
   | number
   | bigint
   | boolean
-  | Date;
+  | Date
+  | Uint8Array
+  | ArrayBuffer;
 ```
 
 Values accepted by expression operators.

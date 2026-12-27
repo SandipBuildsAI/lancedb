@@ -9,10 +9,13 @@ import * as tmp from "tmp";
 import { type Table, blob, connect } from "../lancedb";
 import {
   Table as ArrowTable,
+  Binary,
   DateDay,
   DateMillisecond,
   Field,
+  FixedSizeBinary,
   Int64,
+  LargeBinary,
   Schema,
   TimestampMicrosecond,
   TimestampMillisecond,
@@ -124,6 +127,20 @@ describe("expr", () => {
       const date = new Date("yesterday");
       expect(() => lit(date)).toThrow(RangeError);
       expect(() => col("ts").eq(date)).toThrow("Invalid Date");
+    });
+  });
+
+  describe("binary literals", () => {
+    const bytes = new Uint8Array([0xca, 0xfe]);
+
+    it.each([
+      ["Uint8Array", bytes],
+      ["Buffer", Buffer.from(bytes)],
+      ["ArrayBuffer", bytes.buffer],
+      ["subarray", new Uint8Array([0, 0xca, 0xfe, 0]).subarray(1, 3)],
+    ])("accepts a %s", (_, value) => {
+      expect(lit(value).toSql()).toBe("X'CAFE'");
+      expect(col("digest").eq(value).toSql()).toBe("(digest = X'CAFE')");
     });
   });
 
@@ -459,6 +476,39 @@ describe("expr", () => {
         }
       },
     );
+
+    it.each([
+      ["Binary", new Binary()],
+      ["LargeBinary", new LargeBinary()],
+      ["FixedSizeBinary", new FixedSizeBinary(2)],
+    ])("filters a %s column by bytes", async (_, type) => {
+      const digests = [
+        [1, 2],
+        [1, 3],
+        [255, 0],
+      ].map((bytes) => new Uint8Array(bytes));
+      const table = await db.createTable(
+        "digests",
+        digests.map((digest, id) => ({ id: BigInt(id), digest })),
+        {
+          schema: new Schema([
+            new Field("id", new Int64()),
+            new Field("digest", type),
+          ]),
+          mode: "overwrite",
+        },
+      );
+      const ids = async (filter: Expr) => {
+        const rows = await table.query().where(filter).toArray();
+        return rows.map(({ id }) => Number(id));
+      };
+      try {
+        expect(await ids(col("digest").eq(digests[1]))).toEqual([1]);
+        expect(await ids(col("digest").isIn(digests.slice(1)))).toEqual([1, 2]);
+      } finally {
+        table.close();
+      }
+    });
 
     it("filters with gt on camelCase column", async () => {
       const results = await table
