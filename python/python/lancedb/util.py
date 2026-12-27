@@ -180,6 +180,22 @@ def attempt_import_or_raise(module: str, mitigation=None):
         raise
 
 
+def raise_for_status(response: Any) -> None:
+    """Raise the HTTP error of a response, with the `detail` of its JSON body."""
+    import requests
+
+    try:
+        response.raise_for_status()
+    except requests.HTTPError as exc:
+        try:
+            detail = response.json()["detail"]
+        except (KeyError, TypeError, ValueError):
+            detail = None
+        if not detail:
+            raise
+        raise requests.HTTPError(f"{exc}: {detail}", response=response) from None
+
+
 def flatten_columns(tbl: pa.Table, flatten: Optional[Union[int, bool]] = None):
     """
     Flatten all struct columns in a table.

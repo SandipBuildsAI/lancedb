@@ -8,6 +8,7 @@ from typing import Union
 
 import pyarrow as pa
 
+from ..util import raise_for_status
 from .base import Reranker
 from .util import is_valid_relevance_score, validate_document_indices
 
@@ -104,7 +105,7 @@ class JinaReranker(Reranker):
             },
             timeout=REQUEST_TIMEOUT,
         )
-        http_response.raise_for_status()
+        raise_for_status(http_response)
         try:
             response = http_response.json()
         except ValueError as exc:

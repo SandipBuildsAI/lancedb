@@ -182,19 +182,28 @@ def test_jina_rejects_missing_embedding_before_returning_a_partial_batch():
         func.generate_text_embeddings(["alpha", "beta"])
 
 
-def test_jina_preserves_http_error_before_parsing_json(monkeypatch):
+@pytest.mark.parametrize(
+    "body, message",
+    [
+        (b"Unauthorized", ""),
+        (b'{"detail": "Invalid API key"}', ": Invalid API key"),
+    ],
+)
+def test_jina_preserves_http_error_before_parsing_json(monkeypatch, body, message):
     import requests
 
     func = jina_with_response([])
     response = requests.Response()
     response.status_code = 401
-    response._content = b"Unauthorized"
+    response.url = "https://api.jina.ai/v1/embeddings"
+    response._content = body
     func._session.post.return_value = response
     monkeypatch.setattr("lancedb.embeddings.utils._wait_for_retry", Mock())
 
     with pytest.raises(requests.HTTPError) as exc:
         func.compute_source_embeddings_with_retry(["hello"])
     assert exc.value.response is response
+    assert str(exc.value).endswith(f"https://api.jina.ai/v1/embeddings{message}")
     func._session.post.assert_called_once()
 
 

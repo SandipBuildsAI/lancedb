@@ -160,9 +160,12 @@ def test_nvidia_rejects_missing_rankings(mocker, body):
 
 def test_nvidia_propagates_http_errors(mocker):
     session = _session(mocker)
-    session.post.return_value.raise_for_status.side_effect = requests.HTTPError("bad")
+    response = requests.Response()
+    response.status_code = 403
+    response._content = b'{"title": "Forbidden", "detail": "Authorization failed"}'
+    session.post.return_value = response
 
-    with pytest.raises(requests.HTTPError, match="bad"):
+    with pytest.raises(requests.HTTPError, match="403 .*: Authorization failed"):
         NvidiaReranker(base_url="http://nim").rerank_vector(
             "query", pa.table({"text": ["document"]})
         )

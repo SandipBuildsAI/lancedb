@@ -15,7 +15,7 @@ import numpy as np
 import pyarrow as pa
 from pydantic import Field
 
-from ..util import attempt_import_or_raise
+from ..util import attempt_import_or_raise, raise_for_status
 from .base import ImageEmbeddingFunction
 from .registry import register
 from .utils import (
@@ -332,7 +332,7 @@ class JinaEmbeddings(ImageEmbeddingFunction):
             json={"input": input, "model": self.name},
             timeout=REQUEST_TIMEOUT,
         )
-        response.raise_for_status()
+        raise_for_status(response)
         try:
             resp = response.json()
         except ValueError as exc:

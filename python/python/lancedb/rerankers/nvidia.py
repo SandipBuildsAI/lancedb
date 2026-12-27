@@ -7,6 +7,7 @@ from typing import Optional, Sequence
 
 import pyarrow as pa
 
+from ..util import raise_for_status
 from .base import Reranker
 from .util import is_valid_relevance_score, validate_document_indices
 
@@ -128,7 +129,7 @@ class NvidiaReranker(Reranker):
             },
             timeout=REQUEST_TIMEOUT,
         )
-        response.raise_for_status()
+        raise_for_status(response)
         try:
             body = response.json()
         except ValueError as exc:
