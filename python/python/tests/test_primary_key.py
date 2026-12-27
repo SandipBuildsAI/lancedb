@@ -3,6 +3,7 @@
 
 """Tests for Table.set_unenforced_primary_key."""
 
+import asyncio
 from datetime import timedelta
 
 import lancedb
@@ -77,3 +78,28 @@ def test_set_unenforced_primary_key_validates(tmp_path):
     )
     with pytest.raises(Exception, match="not supported"):
         bad.set_unenforced_primary_key("id")
+
+
+@pytest.mark.asyncio
+async def test_concurrent_merges_on_primary_key_insert_a_key_once(tmp_path):
+    schema = pa.schema(
+        [pa.field("id", pa.int64(), nullable=False), pa.field("value", pa.int64())]
+    )
+    db = await lancedb.connect_async(tmp_path)
+    table = await db.create_table("t", schema=schema)
+    await table.set_unenforced_primary_key("id")
+    # Every handle starts from the same version, where the key is missing.
+    handles = [await db.open_table("t") for _ in range(4)]
+
+    await asyncio.gather(
+        *(
+            handle.merge_insert("id")
+            .when_matched_update_all()
+            .when_not_matched_insert_all()
+            .execute(pa.table({"id": [1], "value": [value]}, schema=schema))
+            for value, handle in enumerate(handles)
+        )
+    )
+
+    await table.checkout_latest()
+    assert await table.count_rows() == 1

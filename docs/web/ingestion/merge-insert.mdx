@@ -226,6 +226,50 @@ table.merge_insert("id").when_matched_update_all().execute(
 
 If every item leaves out a field, the merge fails with `partially supplies list field` and the table does not change.
 
+## Merge from several writers at once {#concurrent-merges}
+
+In LanceDB Embedded, two merges that run at the same time can both find that a
+key is missing and both insert it. The table then has two rows with that key,
+and neither call reports an error. This can also happen when the merges run one
+after another through different table handles, because by default a handle
+[does not check for other writers' changes](/tables/consistency#visibility).
+
+To prevent both cases, set the merge key as the table's primary key. When
+another writer has already added the key, the merge sees the conflict and runs
+again on the latest version, so it matches that row:
+
+<CodeGroup>
+
+```python Python icon="python"
+table.set_unenforced_primary_key("id")
+```
+
+```typescript TypeScript icon="square-js"
+await table.setUnenforcedPrimaryKey("id");
+```
+
+```rust Rust icon="rust"
+table.set_unenforced_primary_key(["id"]).await?;
+```
+
+</CodeGroup>
+
+The key must be the column you pass to `merge_insert`: a single non-nullable
+`int32`, `int64`, string or binary column. Inferred columns are nullable, and
+TypeScript numbers become `float64`, so
+[declare the column in the schema](/ingestion/realtime-write#primary-key). You
+cannot change the key later.
+
+Set the key once, before the writers open the table. A handle that is already
+open must call `checkout_latest()` (`checkoutLatest()` in TypeScript) first, or
+its merges can still insert duplicates. [Append](/ingestion/insert) can still add
+a key that already exists.
+
+A merge on the key also runs again when another writer appends or updates rows
+in the meantime. After 10 retries or 30 seconds, it fails with
+`Too many concurrent writers`. Do not set the key on a table that receives
+appends faster than a merge takes.
+
 ## How merge insert executes {#how-merge-insert-executes}
 
 `merge_insert` first joins the incoming rows to the target table on the columns passed to
